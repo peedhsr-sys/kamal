@@ -443,9 +443,74 @@
       padding: 0 !important;
     }
   }
+
+  /* Client-side copy & drag deterrence (editable fields remain usable) */
+  body, .page, .fixed-text {
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+  }
+  img {
+    -webkit-user-drag: none;
+    user-drag: none;
+    pointer-events: none;
+  }
+  [contenteditable="true"] {
+    user-select: text !important;
+    -webkit-user-select: text !important;
+    -moz-user-select: text !important;
+    pointer-events: auto;
+  }
+  #securityOverlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    background: #142b4b;
+    color: #ffffff;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    font-family: 'Noto Sans Devanagari', 'Noto Sans', Arial, sans-serif;
+  }
+  #securityOverlay.active {
+    display: flex;
+  }
+  #securityOverlay .sec-box {
+    max-width: 420px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 12px;
+    padding: 28px 24px;
+  }
+  #securityOverlay h2 {
+    font-size: 16pt;
+    margin-bottom: 8px;
+    color: #fbbf24;
+  }
+  #securityOverlay p {
+    font-size: 10.5pt;
+    line-height: 1.5;
+    color: #e5e7eb;
+  }
+  @media print {
+    #securityOverlay {
+      display: none !important;
+    }
+  }
+
 </style>
 </head>
 <body class="show-edit-hints">
+<div id="securityOverlay" aria-hidden="true">
+  <div class="sec-box">
+    <h2>Access Restricted</h2>
+    <p>Inspect element / Developer Tools / Copy action is disabled on this page. Please close Developer Tools to continue.</p>
+  </div>
+</div>
+
 
 <!-- Minimal Screen-Only Toolbar (Hidden when printing/saving PDF) -->
 <div class="toolbar no-print" id="toolbar">
@@ -651,6 +716,91 @@
     document.body.removeChild(a);
     URL.revokeObjectURL(a.href);
   }
+
+  // --- Client-side Right-Click, Copy & Shortcut Protections ---
+  document.addEventListener('contextmenu', function(e) {
+    e.preventDefault();
+    return false;
+  }, true);
+
+  document.addEventListener('dragstart', function(e) {
+    e.preventDefault();
+    return false;
+  }, true);
+
+  document.addEventListener('copy', function(e) {
+    if (!e.target.closest || !e.target.closest('[contenteditable="true"]')) {
+      e.preventDefault();
+      return false;
+    }
+  }, true);
+
+  document.addEventListener('cut', function(e) {
+    if (!e.target.closest || !e.target.closest('[contenteditable="true"]')) {
+      e.preventDefault();
+      return false;
+    }
+  }, true);
+
+  document.addEventListener('selectstart', function(e) {
+    if (!e.target.closest || !e.target.closest('[contenteditable="true"]')) {
+      e.preventDefault();
+      return false;
+    }
+  }, true);
+
+  document.addEventListener('keydown', function(e) {
+    const key = (e.key || '').toUpperCase();
+    const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+    const isEditable = e.target.closest && e.target.closest('[contenteditable="true"]');
+
+    // Block F12
+    if (e.key === 'F12' || e.keyCode === 123) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+    // Block Ctrl/Cmd + Shift + I / J / C / K
+    if (isCtrlOrCmd && e.shiftKey && ['I', 'J', 'C', 'K'].includes(key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+    // Block Ctrl/Cmd + U (View Source), S (Save)
+    if (isCtrlOrCmd && ['U', 'S'].includes(key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+    // Block Ctrl/Cmd + C / A outside editable fields (allow Ctrl+P for Print/PDF)
+    if (isCtrlOrCmd && !isEditable && ['C', 'A', 'X'].includes(key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return false;
+    }
+  }, true);
+
+  // Best-effort DevTools detection (print-safe)
+  let isPrinting = false;
+  window.addEventListener('beforeprint', function() { isPrinting = true; });
+  window.addEventListener('afterprint', function() { isPrinting = false; });
+
+  const secOverlay = document.getElementById('securityOverlay');
+  function checkDevTools() {
+    if (isPrinting || window.innerWidth < 600) return;
+    const threshold = 170;
+    const widthDiff = window.outerWidth - window.innerWidth;
+    const heightDiff = window.outerHeight - window.innerHeight;
+    if (widthDiff > threshold || heightDiff > threshold) {
+      if (secOverlay) secOverlay.classList.add('active');
+      try { window.close(); } catch (err) {}
+    } else {
+      if (secOverlay) secOverlay.classList.remove('active');
+    }
+  }
+  window.addEventListener('resize', checkDevTools);
+  setInterval(checkDevTools, 1200);
+
 </script>
 
 </body>
